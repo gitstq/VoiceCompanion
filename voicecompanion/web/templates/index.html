@@ -1,0 +1,1077 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoiceCompanion - AI语音伴侣</title>
+    <style>
+        :root {
+            --primary: #4f46e5;
+            --primary-light: #818cf8;
+            --primary-dark: #3730a3;
+            --bg: #0f172a;
+            --bg-secondary: #1e293b;
+            --bg-tertiary: #334155;
+            --text: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --border: #475569;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --user-bubble: #3b82f6;
+            --assistant-bubble: #6366f1;
+            --radius: 12px;
+            --shadow: 0 4px 6px -1px rgba(0,0,0,0.3);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+            padding: 16px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: var(--shadow);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .header h1 {
+            font-size: 1.4rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .header-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.disconnected {
+            background: var(--danger);
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Main Layout */
+        .main {
+            display: flex;
+            height: calc(100vh - 60px);
+        }
+
+        /* Chat Panel */
+        .chat-panel {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            scroll-behavior: smooth;
+        }
+
+        .chat-messages::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .chat-messages::-webkit-scrollbar-thumb {
+            background: var(--bg-tertiary);
+            border-radius: 3px;
+        }
+
+        .message {
+            display: flex;
+            gap: 10px;
+            max-width: 80%;
+            animation: fadeIn 0.3s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+        }
+
+        .message-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.9rem;
+            flex-shrink: 0;
+        }
+
+        .message.user .message-avatar {
+            background: var(--user-bubble);
+        }
+
+        .message.assistant .message-avatar {
+            background: var(--assistant-bubble);
+        }
+
+        .message-content {
+            padding: 12px 16px;
+            border-radius: var(--radius);
+            font-size: 0.95rem;
+            word-break: break-word;
+            line-height: 1.6;
+        }
+
+        .message.user .message-content {
+            background: var(--user-bubble);
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.assistant .message-content {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-bottom-left-radius: 4px;
+        }
+
+        .message-time {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        .message.user .message-time {
+            text-align: right;
+        }
+
+        .typing-indicator {
+            display: flex;
+            gap: 4px;
+            padding: 12px 16px;
+        }
+
+        .typing-indicator span {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-secondary);
+            animation: typing 1.4s infinite;
+        }
+
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typing {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-8px); }
+        }
+
+        /* Input Area */
+        .chat-input-area {
+            padding: 16px 20px;
+            background: var(--bg-secondary);
+            border-top: 1px solid var(--border);
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+
+        .chat-input-wrapper {
+            flex: 1;
+            position: relative;
+        }
+
+        .chat-input {
+            width: 100%;
+            padding: 12px 16px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            color: var(--text);
+            font-size: 0.95rem;
+            resize: none;
+            outline: none;
+            font-family: inherit;
+            min-height: 44px;
+            max-height: 120px;
+            transition: border-color 0.2s;
+        }
+
+        .chat-input:focus {
+            border-color: var(--primary-light);
+        }
+
+        .chat-input::placeholder {
+            color: var(--text-secondary);
+        }
+
+        /* Buttons */
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: var(--radius);
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: var(--primary-dark);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-voice {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            background: var(--success);
+            color: white;
+            border: none;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-voice:hover {
+            transform: scale(1.05);
+        }
+
+        .btn-voice.recording {
+            background: var(--danger);
+            animation: recordPulse 1s infinite;
+        }
+
+        @keyframes recordPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+            50% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+        }
+
+        .btn-secondary {
+            background: var(--bg-tertiary);
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            background: var(--border);
+        }
+
+        .btn-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 8px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: transparent;
+            color: var(--text-secondary);
+            border: none;
+            cursor: pointer;
+            font-size: 1.1rem;
+        }
+
+        .btn-icon:hover {
+            background: var(--bg-tertiary);
+            color: var(--text);
+        }
+
+        /* Side Panel */
+        .side-panel {
+            width: 320px;
+            background: var(--bg-secondary);
+            border-left: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .panel-tabs {
+            display: flex;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .panel-tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            background: transparent;
+            color: var(--text-secondary);
+            transition: all 0.2s;
+        }
+
+        .panel-tab.active {
+            color: var(--primary-light);
+            border-bottom: 2px solid var(--primary-light);
+        }
+
+        .panel-tab:hover {
+            color: var(--text);
+        }
+
+        .panel-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+
+        .panel-section {
+            display: none;
+        }
+
+        .panel-section.active {
+            display: block;
+        }
+
+        /* Config Form */
+        .config-group {
+            margin-bottom: 20px;
+        }
+
+        .config-group-title {
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        .config-item {
+            margin-bottom: 12px;
+        }
+
+        .config-item label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 4px;
+        }
+
+        .config-item select,
+        .config-item input {
+            width: 100%;
+            padding: 8px 12px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text);
+            font-size: 0.9rem;
+            outline: none;
+            font-family: inherit;
+        }
+
+        .config-item select:focus,
+        .config-item input:focus {
+            border-color: var(--primary-light);
+        }
+
+        /* History */
+        .history-item {
+            padding: 10px;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin-bottom: 8px;
+            font-size: 0.85rem;
+        }
+
+        .history-item .role {
+            font-weight: 600;
+            color: var(--primary-light);
+            font-size: 0.75rem;
+            text-transform: uppercase;
+        }
+
+        .history-item .content {
+            margin-top: 4px;
+            color: var(--text-secondary);
+            max-height: 60px;
+            overflow: hidden;
+        }
+
+        /* Status Panel */
+        .status-card {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius);
+            padding: 16px;
+            margin-bottom: 12px;
+        }
+
+        .status-card-title {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+        }
+
+        .status-card-value {
+            font-size: 1.1rem;
+            font-weight: 600;
+        }
+
+        .status-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        /* Welcome Message */
+        .welcome {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--text-secondary);
+        }
+
+        .welcome-icon {
+            font-size: 3rem;
+            margin-bottom: 16px;
+        }
+
+        .welcome h2 {
+            font-size: 1.3rem;
+            color: var(--text);
+            margin-bottom: 8px;
+        }
+
+        .welcome p {
+            font-size: 0.9rem;
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .main {
+                flex-direction: column;
+            }
+
+            .side-panel {
+                width: 100%;
+                height: 40vh;
+                border-left: none;
+                border-top: 1px solid var(--border);
+            }
+
+            .chat-panel {
+                height: 60vh;
+            }
+
+            .message {
+                max-width: 90%;
+            }
+
+            .header h1 {
+                font-size: 1.1rem;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .header {
+                padding: 12px 16px;
+            }
+
+            .chat-input-area {
+                padding: 12px 16px;
+            }
+
+            .chat-messages {
+                padding: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <h1>VoiceCompanion</h1>
+        <div class="header-controls">
+            <div class="status-indicator">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">已连接</span>
+            </div>
+            <button class="btn-icon" onclick="toggleSidePanel()" title="设置">
+                &#9881;
+            </button>
+        </div>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+        <!-- Chat Panel -->
+        <div class="chat-panel">
+            <div class="chat-messages" id="chatMessages">
+                <div class="welcome">
+                    <div class="welcome-icon">&#127908;</div>
+                    <h2>VoiceCompanion</h2>
+                    <p>你的AI语音伴侣。输入文字或点击麦克风按钮开始对话。</p>
+                </div>
+            </div>
+
+            <div class="chat-input-area">
+                <button class="btn-voice" id="voiceBtn" onclick="toggleVoice()" title="语音输入">
+                    &#127908;
+                </button>
+                <div class="chat-input-wrapper">
+                    <textarea
+                        class="chat-input"
+                        id="chatInput"
+                        placeholder="输入消息..."
+                        rows="1"
+                        onkeydown="handleKeyDown(event)"
+                        oninput="autoResize(this)"
+                    ></textarea>
+                </div>
+                <button class="btn btn-primary" id="sendBtn" onclick="sendMessage()">
+                    &#10148;
+                </button>
+            </div>
+        </div>
+
+        <!-- Side Panel -->
+        <div class="side-panel" id="sidePanel">
+            <div class="panel-tabs">
+                <button class="panel-tab active" onclick="switchTab('config')">
+                    &#9881; 配置
+                </button>
+                <button class="panel-tab" onclick="switchTab('history')">
+                    &#128336; 历史
+                </button>
+                <button class="panel-tab" onclick="switchTab('status')">
+                    &#128994; 状态
+                </button>
+            </div>
+
+            <div class="panel-content">
+                <!-- Config Tab -->
+                <div class="panel-section active" id="configTab">
+                    <div class="config-group">
+                        <div class="config-group-title">LLM 设置</div>
+                        <div class="config-item">
+                            <label>提供商</label>
+                            <select id="llmProvider" onchange="updateConfig()">
+                                <option value="openai">OpenAI</option>
+                                <option value="ollama">Ollama</option>
+                                <option value="gemini">Google Gemini</option>
+                                <option value="claude">Anthropic Claude</option>
+                            </select>
+                        </div>
+                        <div class="config-item">
+                            <label>模型</label>
+                            <input type="text" id="llmModel" onchange="updateConfig()">
+                        </div>
+                        <div class="config-item">
+                            <label>API Key</label>
+                            <input type="password" id="llmApiKey" onchange="updateConfig()" placeholder="sk-...">
+                        </div>
+                        <div class="config-item" id="baseUrlItem">
+                            <label>Base URL</label>
+                            <input type="text" id="llmBaseUrl" onchange="updateConfig()">
+                        </div>
+                    </div>
+
+                    <div class="config-group">
+                        <div class="config-group-title">ASR 设置</div>
+                        <div class="config-item">
+                            <label>提供商</label>
+                            <select id="asrProvider" onchange="updateConfig()">
+                                <option value="whisper">Whisper</option>
+                                <option value="browser">浏览器</option>
+                                <option value="file">文件</option>
+                            </select>
+                        </div>
+                        <div class="config-item">
+                            <label>语言</label>
+                            <select id="asrLanguage" onchange="updateConfig()">
+                                <option value="zh">中文</option>
+                                <option value="en">英文</option>
+                                <option value="ja">日文</option>
+                                <option value="ko">韩文</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="config-group">
+                        <div class="config-group-title">TTS 设置</div>
+                        <div class="config-item">
+                            <label>提供商</label>
+                            <select id="ttsProvider" onchange="updateConfig()">
+                                <option value="edge">Edge TTS</option>
+                                <option value="openai">OpenAI TTS</option>
+                                <option value="browser">浏览器</option>
+                            </select>
+                        </div>
+                        <div class="config-item">
+                            <label>语音</label>
+                            <input type="text" id="ttsVoice" onchange="updateConfig()">
+                        </div>
+                    </div>
+
+                    <div class="config-group">
+                        <div class="config-group-title">系统提示词</div>
+                        <div class="config-item">
+                            <textarea id="systemPrompt" rows="3" style="width:100%;padding:8px 12px;background:var(--bg-tertiary);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:0.85rem;resize:vertical;font-family:inherit;outline:none;" onchange="updateConfig()"></textarea>
+                        </div>
+                    </div>
+
+                    <button class="btn btn-primary" style="width:100%;" onclick="saveConfig()">
+                        保存配置
+                    </button>
+                </div>
+
+                <!-- History Tab -->
+                <div class="panel-section" id="historyTab">
+                    <div id="historyList"></div>
+                    <button class="btn btn-secondary" style="width:100%;margin-top:12px;" onclick="clearHistory()">
+                        清除历史
+                    </button>
+                </div>
+
+                <!-- Status Tab -->
+                <div class="panel-section" id="statusTab">
+                    <div class="status-grid" id="statusGrid"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // State
+        let isRecording = false;
+        let recognition = null;
+        let synthesis = window.speechSynthesis;
+        let currentUtterance = null;
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            loadStatus();
+            loadConfig();
+            loadHistory();
+            initSpeechRecognition();
+            setInterval(loadStatus, 10000);
+        });
+
+        // Speech Recognition
+        function initSpeechRecognition() {
+            var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                document.getElementById('voiceBtn').style.display = 'none';
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = false;
+            recognition.interimResults = true;
+            recognition.lang = 'zh-CN';
+
+            recognition.onresult = function(event) {
+                var transcript = '';
+                for (var i = event.resultIndex; i < event.results.length; i++) {
+                    transcript += event.results[i][0].transcript;
+                }
+                document.getElementById('chatInput').value = transcript;
+                if (event.results[event.results.length - 1].isFinal) {
+                    stopVoice();
+                    sendMessage();
+                }
+            };
+
+            recognition.onerror = function(event) {
+                console.error('Speech recognition error:', event.error);
+                stopVoice();
+            };
+
+            recognition.onend = function() {
+                stopVoice();
+            };
+        }
+
+        function toggleVoice() {
+            if (isRecording) {
+                stopVoice();
+            } else {
+                startVoice();
+            }
+        }
+
+        function startVoice() {
+            if (!recognition) {
+                alert('浏览器不支持语音识别');
+                return;
+            }
+
+            isRecording = true;
+            var btn = document.getElementById('voiceBtn');
+            btn.classList.add('recording');
+            btn.innerHTML = '&#9632;';
+            recognition.start();
+        }
+
+        function stopVoice() {
+            isRecording = false;
+            var btn = document.getElementById('voiceBtn');
+            btn.classList.remove('recording');
+            btn.innerHTML = '&#127908;';
+            if (recognition) {
+                try { recognition.stop(); } catch(e) {}
+            }
+        }
+
+        // Speech Synthesis
+        function speak(text) {
+            if (!synthesis) return;
+            if (currentUtterance) {
+                synthesis.cancel();
+            }
+            currentUtterance = new SpeechSynthesisUtterance(text);
+            currentUtterance.lang = 'zh-CN';
+            currentUtterance.rate = 1.0;
+            currentUtterance.pitch = 1.0;
+            synthesis.speak(currentUtterance);
+        }
+
+        // Chat
+        function sendMessage() {
+            var input = document.getElementById('chatInput');
+            var text = input.value.trim();
+            if (!text) return;
+
+            input.value = '';
+            input.style.height = 'auto';
+
+            addMessage('user', text);
+            showTyping();
+
+            fetch('/api/chat', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: text, stream: false})
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                hideTyping();
+                if (data.error) {
+                    addMessage('system', 'Error: ' + data.error);
+                } else {
+                    addMessage('assistant', data.response);
+                    speak(data.response);
+                }
+                loadHistory();
+            })
+            .catch(function(err) {
+                hideTyping();
+                addMessage('system', 'Connection error: ' + err.message);
+            });
+        }
+
+        function addMessage(role, content) {
+            var container = document.getElementById('chatMessages');
+            var welcome = container.querySelector('.welcome');
+            if (welcome) welcome.remove();
+
+            var div = document.createElement('div');
+            div.className = 'message ' + role;
+
+            var avatar = '';
+            if (role === 'user') avatar = '&#128100;';
+            else if (role === 'assistant') avatar = '&#129302;';
+            else avatar = '&#9888;';
+
+            var now = new Date();
+            var timeStr = now.getHours().toString().padStart(2, '0') + ':' +
+                          now.getMinutes().toString().padStart(2, '0');
+
+            div.innerHTML =
+                '<div class="message-avatar">' + avatar + '</div>' +
+                '<div>' +
+                    '<div class="message-content">' + escapeHtml(content) + '</div>' +
+                    '<div class="message-time">' + timeStr + '</div>' +
+                '</div>';
+
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function showTyping() {
+            var container = document.getElementById('chatMessages');
+            var div = document.createElement('div');
+            div.className = 'message assistant';
+            div.id = 'typingIndicator';
+            div.innerHTML =
+                '<div class="message-avatar">&#129302;</div>' +
+                '<div class="typing-indicator"><span></span><span></span><span></span></div>';
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function hideTyping() {
+            var el = document.getElementById('typingIndicator');
+            if (el) el.remove();
+        }
+
+        function escapeHtml(text) {
+            var div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function handleKeyDown(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        function autoResize(el) {
+            el.style.height = 'auto';
+            el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+        }
+
+        // Config
+        function loadConfig() {
+            fetch('/api/config')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.llm) {
+                    document.getElementById('llmProvider').value = data.llm.provider || 'openai';
+                    var provider = data.llm.provider || 'openai';
+                    var providerConfig = data.llm[provider] || {};
+                    document.getElementById('llmModel').value = providerConfig.model || '';
+                    document.getElementById('llmApiKey').value = providerConfig.api_key || '';
+                    document.getElementById('llmBaseUrl').value = providerConfig.base_url || '';
+                }
+                if (data.asr) {
+                    document.getElementById('asrProvider').value = data.asr.provider || 'whisper';
+                    var asrConfig = data.asr[data.asr.provider] || {};
+                    document.getElementById('asrLanguage').value = asrConfig.language || 'zh';
+                }
+                if (data.tts) {
+                    document.getElementById('ttsProvider').value = data.tts.provider || 'edge';
+                    var ttsConfig = data.tts[data.tts.provider] || {};
+                    document.getElementById('ttsVoice').value = ttsConfig.voice || '';
+                }
+                if (data.memory) {
+                    document.getElementById('systemPrompt').value = data.memory.system_prompt || '';
+                }
+            })
+            .catch(function(err) {
+                console.error('Failed to load config:', err);
+            });
+        }
+
+        function saveConfig() {
+            var config = {
+                'llm.provider': document.getElementById('llmProvider').value,
+                'llm.' + document.getElementById('llmProvider').value + '.model': document.getElementById('llmModel').value,
+                'llm.' + document.getElementById('llmProvider').value + '.api_key': document.getElementById('llmApiKey').value,
+                'llm.' + document.getElementById('llmProvider').value + '.base_url': document.getElementById('llmBaseUrl').value,
+                'asr.provider': document.getElementById('asrProvider').value,
+                'asr.' + document.getElementById('asrProvider').value + '.language': document.getElementById('asrLanguage').value,
+                'tts.provider': document.getElementById('ttsProvider').value,
+                'tts.' + document.getElementById('ttsProvider').value + '.voice': document.getElementById('ttsVoice').value,
+                'memory.system_prompt': document.getElementById('systemPrompt').value,
+            };
+
+            fetch('/api/config', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(config)
+            })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.status === 'ok') {
+                    alert('配置已保存');
+                } else {
+                    alert('保存失败: ' + (data.error || '未知错误'));
+                }
+            })
+            .catch(function(err) {
+                alert('保存失败: ' + err.message);
+            });
+        }
+
+        function updateConfig() {
+            // Live update visual feedback
+            var provider = document.getElementById('llmProvider').value;
+            var baseUrlItem = document.getElementById('baseUrlItem');
+            baseUrlItem.style.display = (provider === 'openai') ? 'block' : 'none';
+        }
+
+        // History
+        function loadHistory() {
+            fetch('/api/history')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var list = document.getElementById('historyList');
+                list.innerHTML = '';
+                var history = data.history || [];
+                history.forEach(function(msg) {
+                    if (msg.role === 'system') return;
+                    var item = document.createElement('div');
+                    item.className = 'history-item';
+                    item.innerHTML =
+                        '<div class="role">' + escapeHtml(msg.role) + '</div>' +
+                        '<div class="content">' + escapeHtml(msg.content) + '</div>';
+                    list.appendChild(item);
+                });
+            })
+            .catch(function(err) {
+                console.error('Failed to load history:', err);
+            });
+        }
+
+        function clearHistory() {
+            if (!confirm('确定要清除对话历史吗？')) return;
+            fetch('/api/clear', {method: 'POST'})
+            .then(function(r) { return r.json(); })
+            .then(function() {
+                loadHistory();
+                var container = document.getElementById('chatMessages');
+                container.innerHTML =
+                    '<div class="welcome">' +
+                        '<div class="welcome-icon">&#127908;</div>' +
+                        '<h2>VoiceCompanion</h2>' +
+                        '<p>你的AI语音伴侣。输入文字或点击麦克风按钮开始对话。</p>' +
+                    '</div>';
+            });
+        }
+
+        // Status
+        function loadStatus() {
+            fetch('/api/status')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                var dot = document.getElementById('statusDot');
+                var text = document.getElementById('statusText');
+                if (data.initialized) {
+                    dot.classList.remove('disconnected');
+                    text.textContent = '已连接';
+                } else {
+                    dot.classList.add('disconnected');
+                    text.textContent = '未初始化';
+                }
+
+                var grid = document.getElementById('statusGrid');
+                grid.innerHTML =
+                    '<div class="status-card">' +
+                        '<div class="status-card-title">ASR</div>' +
+                        '<div class="status-card-value">' + (data.asr || 'N/A') + '</div>' +
+                    '</div>' +
+                    '<div class="status-card">' +
+                        '<div class="status-card-title">LLM</div>' +
+                        '<div class="status-card-value">' + (data.llm || 'N/A') + '</div>' +
+                    '</div>' +
+                    '<div class="status-card">' +
+                        '<div class="status-card-title">TTS</div>' +
+                        '<div class="status-card-value">' + (data.tts || 'N/A') + '</div>' +
+                    '</div>' +
+                    '<div class="status-card">' +
+                        '<div class="status-card-title">消息数</div>' +
+                        '<div class="status-card-value">' + (data.history_length || 0) + '</div>' +
+                    '</div>' +
+                    '<div class="status-card">' +
+                        '<div class="status-card-title">会话ID</div>' +
+                        '<div class="status-card-value" style="font-size:0.8rem;">' + (data.session_id || 'N/A') + '</div>' +
+                    '</div>' +
+                    '<div class="status-card">' +
+                        '<div class="status-card-title">录音</div>' +
+                        '<div class="status-card-value">' + (data.recorder_available ? '可用' : '不可用') + '</div>' +
+                    '</div>';
+            })
+            .catch(function(err) {
+                var dot = document.getElementById('statusDot');
+                var text = document.getElementById('statusText');
+                dot.classList.add('disconnected');
+                text.textContent = '连接失败';
+            });
+        }
+
+        // UI
+        function switchTab(tab) {
+            var tabs = document.querySelectorAll('.panel-tab');
+            var sections = document.querySelectorAll('.panel-section');
+
+            tabs.forEach(function(t) { t.classList.remove('active'); });
+            sections.forEach(function(s) { s.classList.remove('active'); });
+
+            event.target.classList.add('active');
+            document.getElementById(tab + 'Tab').classList.add('active');
+
+            if (tab === 'history') loadHistory();
+            if (tab === 'status') loadStatus();
+        }
+
+        function toggleSidePanel() {
+            var panel = document.getElementById('sidePanel');
+            if (panel.style.display === 'none') {
+                panel.style.display = 'flex';
+            } else {
+                panel.style.display = panel.style.display === '' ? 'none' : '';
+            }
+        }
+    </script>
+</body>
+</html>
